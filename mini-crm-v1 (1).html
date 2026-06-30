@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Mini CRM — Client Lead Management</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body { font-family: 'Segoe UI', sans-serif; background: #f3f4f6; }
+    select option { background: #fff; color: #111; }
+    ::-webkit-scrollbar { width:6px; }
+    ::-webkit-scrollbar-thumb { background:#c4b5fd; border-radius:99px; }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState } = React;
+
+const STATUS_CONFIG = {
+  new:       { label:"New",       color:"#3B82F6", bg:"#EFF6FF" },
+  contacted: { label:"Contacted", color:"#F59E0B", bg:"#FFFBEB" },
+  converted: { label:"Converted", color:"#10B981", bg:"#ECFDF5" },
+};
+
+const SOURCES = ["Contact Form","Email","Social Media","Referral","Cold Call","Other"];
+
+const INITIAL_LEADS = [
+  { id:1, name:"Rahul Sharma",  email:"rahul@example.com",  phone:"9876543210", source:"Contact Form", status:"new",       notes:"Interested in web development services",        createdAt:"2026-06-20", followUp:"" },
+  { id:2, name:"Priya Mehta",   email:"priya@company.com",  phone:"9123456780", source:"Referral",     status:"contacted",  notes:"Called on Monday, wants a demo next week",      createdAt:"2026-06-22", followUp:"2026-07-01" },
+  { id:3, name:"Arjun Kapoor",  email:"arjun@startup.in",   phone:"9988776655", source:"Social Media", status:"converted",  notes:"Signed contract for 3-month project",           createdAt:"2026-06-18", followUp:"" },
+  { id:4, name:"Sneha Iyer",    email:"sneha@fintech.io",    phone:"8765432109", source:"Cold Call",    status:"new",        notes:"DM'd on Instagram, needs follow-up",            createdAt:"2026-06-24", followUp:"2026-06-28" },
+  { id:5, name:"Mohit Bansal",  email:"mohit@ecomm.store",  phone:"7654321098", source:"Email",        status:"contacted",  notes:"Sent product brochure, awaiting reply",          createdAt:"2026-06-22", followUp:"2026-07-05" },
+];
+
+let _id = 100;
+const nextId = () => ++_id;
+
+// ── STATUS BADGE ──
+function StatusBadge({ status }) {
+  const cfg = STATUS_CONFIG[status];
+  return (
+    <span style={{ padding:"3px 12px", borderRadius:999, fontSize:12, fontWeight:700,
+      color:cfg.color, background:cfg.bg, border:`1px solid ${cfg.color}33` }}>
+      {cfg.label}
+    </span>
+  );
+}
+
+// ── STAT CARD ──
+function StatCard({ label, value, color, icon }) {
+  return (
+    <div style={{ background:"#fff", borderRadius:16, padding:"20px 22px",
+      boxShadow:"0 2px 8px rgba(0,0,0,0.08)", borderLeft:`5px solid ${color}`, flex:1, minWidth:130 }}>
+      <div style={{ fontSize:26, marginBottom:4 }}>{icon}</div>
+      <div style={{ fontSize:30, fontWeight:900, color }}>{value}</div>
+      <div style={{ fontSize:13, color:"#6B7280", fontWeight:600, marginTop:2 }}>{label}</div>
+    </div>
+  );
+}
+
+// ── MODAL ──
+function Modal({ lead, onClose, onSave }) {
+  const isEdit = !!lead;
+  const blank = { name:"", email:"", phone:"", source:"Contact Form", status:"new", notes:"", followUp:"" };
+  const [f, setF] = useState(lead ? {...lead} : blank);
+  const [err, setErr] = useState({});
+
+  const set = k => e => setF(p => ({ ...p, [k]: e.target.value }));
+
+  const submit = () => {
+    const e = {};
+    if (!f.name.trim()) e.name = "Name is required";
+    if (!/\S+@\S+\.\S+/.test(f.email)) e.email = "Valid email required";
+    if (Object.keys(e).length) { setErr(e); return; }
+    onSave(isEdit ? f : { ...f, id:nextId(), createdAt:new Date().toISOString().slice(0,10) });
+    onClose();
+  };
+
+  const inputSt = (hasErr) => ({
+    width:"100%", padding:"9px 11px", borderRadius:10,
+    border:`1.5px solid ${hasErr ? "#EF4444" : "#D1D5DB"}`,
+    fontSize:14, outline:"none", boxSizing:"border-box", background:"#fff"
+  });
+
+  return (
+    <div onClick={e=>{ if(e.target===e.currentTarget) onClose(); }}
+      style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", zIndex:200,
+        display:"flex", alignItems:"center", justifyContent:"center", padding:16 }}>
+      <div style={{ background:"#fff", borderRadius:20, padding:28, width:"100%", maxWidth:480,
+        maxHeight:"90vh", overflowY:"auto", boxShadow:"0 20px 60px rgba(0,0,0,0.25)" }}>
+
+        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:22 }}>
+          <div>
+            <div style={{ fontSize:20, fontWeight:800, color:"#111827" }}>{isEdit?"Edit Lead":"Add New Lead"}</div>
+            <div style={{ fontSize:12, color:"#9CA3AF", marginTop:2 }}>{isEdit?"Update lead info":"Fill in the details below"}</div>
+          </div>
+          <button onClick={onClose} style={{ background:"#F3F4F6", border:"none", borderRadius:8,
+            width:34, height:34, fontSize:18, cursor:"pointer", color:"#6B7280",
+            display:"flex", alignItems:"center", justifyContent:"center" }}>✕</button>
+        </div>
+
+        {[
+          { label:"Full Name *",   key:"name",     type:"text",  ph:"Rahul Sharma" },
+          { label:"Email *",       key:"email",    type:"email", ph:"rahul@company.com" },
+          { label:"Phone",         key:"phone",    type:"tel",   ph:"9876543210" },
+          { label:"Follow-up Date",key:"followUp", type:"date",  ph:"" },
+        ].map(({label,key,type,ph}) => (
+          <div key={key} style={{ marginBottom:14 }}>
+            <label style={{ display:"block", fontSize:12, fontWeight:700, color:"#374151",
+              marginBottom:5, textTransform:"uppercase", letterSpacing:0.5 }}>{label}</label>
+            <input type={type} value={f[key]} onChange={set(key)} placeholder={ph} style={inputSt(err[key])} />
+            {err[key] && <div style={{ color:"#EF4444", fontSize:11, marginTop:3 }}>{err[key]}</div>}
+          </div>
+        ))}
+
+        <div style={{ display:"flex", gap:12, marginBottom:14 }}>
+          <div style={{ flex:1 }}>
+            <label style={{ display:"block", fontSize:12, fontWeight:700, color:"#374151",
+              marginBottom:5, textTransform:"uppercase", letterSpacing:0.5 }}>Source</label>
+            <select value={f.source} onChange={set("source")} style={inputSt(false)}>
+              {SOURCES.map(s=><option key={s}>{s}</option>)}
+            </select>
+          </div>
+          <div style={{ flex:1 }}>
+            <label style={{ display:"block", fontSize:12, fontWeight:700, color:"#374151",
+              marginBottom:5, textTransform:"uppercase", letterSpacing:0.5 }}>Status</label>
+            <select value={f.status} onChange={set("status")} style={inputSt(false)}>
+              {Object.entries(STATUS_CONFIG).map(([v,{label}])=><option key={v} value={v}>{label}</option>)}
+            </select>
+          </div>
+        </div>
+
+        <div style={{ marginBottom:18 }}>
+          <label style={{ display:"block", fontSize:12, fontWeight:700, color:"#374151",
+            marginBottom:5, textTransform:"uppercase", letterSpacing:0.5 }}>Notes</label>
+          <textarea value={f.notes} onChange={set("notes")} rows={3}
+            placeholder="Key details about this lead..."
+            style={{ ...inputSt(false), resize:"vertical" }} />
+        </div>
+
+        <div style={{ display:"flex", gap:10 }}>
+          <button onClick={submit}
+            style={{ flex:1, padding:"11px", borderRadius:10, background:"linear-gradient(135deg,#6366F1,#8B5CF6)",
+              color:"#fff", border:"none", fontWeight:700, fontSize:15, cursor:"pointer",
+              boxShadow:"0 4px 15px rgba(99,102,241,0.4)" }}>
+            {isEdit ? "💾 Save Changes" : "✅ Add Lead"}
+          </button>
+          <button onClick={onClose}
+            style={{ flex:1, padding:"11px", borderRadius:10, background:"#F3F4F6",
+              color:"#374151", border:"none", fontWeight:600, fontSize:15, cursor:"pointer" }}>
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── LEAD CARD ──
+function LeadCard({ lead, onEdit, onDelete, onStatusChange }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div style={{ background:"#fff", borderRadius:16, marginBottom:12,
+      boxShadow:"0 2px 8px rgba(0,0,0,0.07)", overflow:"hidden",
+      border:"1px solid #E5E7EB", transition:"box-shadow 0.2s" }}>
+
+      {/* Main row */}
+      <div style={{ display:"flex", alignItems:"center", gap:12, padding:"14px 16px", cursor:"pointer" }}
+        onClick={()=>setOpen(!open)}>
+        <div style={{ width:44, height:44, borderRadius:"50%",
+          background:`linear-gradient(135deg,#6366F1,#8B5CF6)`,
+          color:"#fff", display:"flex", alignItems:"center", justifyContent:"center",
+          fontWeight:800, fontSize:17, flexShrink:0 }}>
+          {lead.name.split(" ").map(w=>w[0]).join("").slice(0,2).toUpperCase()}
+        </div>
+        <div style={{ flex:1, minWidth:0 }}>
+          <div style={{ fontWeight:700, fontSize:15, color:"#111827" }}>{lead.name}</div>
+          <div style={{ fontSize:12, color:"#6B7280", marginTop:2 }}>{lead.email}</div>
+        </div>
+        <div style={{ textAlign:"right", flexShrink:0 }}>
+          <StatusBadge status={lead.status} />
+          <div style={{ fontSize:11, color:"#9CA3AF", marginTop:4 }}>📌 {lead.source}</div>
+        </div>
+        <span style={{ color:"#9CA3AF", fontSize:12, marginLeft:4,
+          transform:open?"rotate(180deg)":"rotate(0deg)", transition:"transform 0.2s" }}>▼</span>
+      </div>
+
+      {/* Expanded */}
+      {open && (
+        <div style={{ borderTop:"1px solid #F3F4F6", padding:"14px 16px", background:"#FAFAFA" }}>
+
+          {/* Status buttons */}
+          <div style={{ display:"flex", gap:6, marginBottom:14 }}>
+            <span style={{ fontSize:12, color:"#6B7280", fontWeight:600, lineHeight:"30px" }}>Status:</span>
+            {Object.entries(STATUS_CONFIG).map(([s,{label,color,bg}])=>(
+              <button key={s} onClick={()=>onStatusChange(lead.id,s)}
+                style={{ padding:"5px 14px", borderRadius:8,
+                  border:`1.5px solid ${lead.status===s ? color : "#E5E7EB"}`,
+                  background:lead.status===s ? bg : "#fff",
+                  color:lead.status===s ? color : "#9CA3AF",
+                  fontSize:12, fontWeight:700, cursor:"pointer" }}>
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {lead.phone && <div style={{ fontSize:13, color:"#374151", marginBottom:8 }}>📱 {lead.phone}</div>}
+          {lead.followUp && <div style={{ fontSize:13, color:"#6366F1", fontWeight:600, marginBottom:8 }}>📅 Follow-up: {lead.followUp}</div>}
+          {lead.notes && (
+            <div style={{ background:"#EEF2FF", borderRadius:10, padding:"10px 12px",
+              fontSize:13, color:"#374151", lineHeight:1.6, marginBottom:12 }}>
+              📝 {lead.notes}
+            </div>
+          )}
+          <div style={{ fontSize:11, color:"#9CA3AF", marginBottom:12 }}>Added: {lead.createdAt}</div>
+
+          <div style={{ display:"flex", gap:8 }}>
+            <button onClick={()=>onEdit(lead)}
+              style={{ padding:"7px 16px", borderRadius:8, background:"#EEF2FF",
+                border:"none", color:"#6366F1", fontWeight:700, fontSize:13, cursor:"pointer" }}>
+              ✏️ Edit
+            </button>
+            <button onClick={()=>onDelete(lead.id)}
+              style={{ padding:"7px 16px", borderRadius:8, background:"#FEF2F2",
+                border:"none", color:"#EF4444", fontWeight:700, fontSize:13, cursor:"pointer" }}>
+              🗑️ Delete
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── DASHBOARD ──
+function Dashboard({ leads, onGoLeads }) {
+  const counts = { new:0, contacted:0, converted:0 };
+  leads.forEach(l=>counts[l.status]++);
+  const rate = leads.length ? Math.round(counts.converted/leads.length*100) : 0;
+  const today2 = new Date(Date.now()+2*86400000).toISOString().slice(0,10);
+  const urgent = leads.filter(l=>l.followUp && l.followUp<=today2 && l.status!=="converted");
+
+  return (
+    <div>
+      {/* Stat cards */}
+      <div style={{ display:"flex", gap:12, marginBottom:22, flexWrap:"wrap" }}>
+        <StatCard label="Total Leads"  value={leads.length}       color="#6366F1" icon="👥"/>
+        <StatCard label="New"          value={counts.new}          color="#3B82F6" icon="🆕"/>
+        <StatCard label="Contacted"    value={counts.contacted}    color="#F59E0B" icon="📞"/>
+        <StatCard label="Converted"    value={counts.converted}    color="#10B981" icon="✅"/>
+        <StatCard label="Conv. Rate"   value={rate+"%"}            color="#10B981" icon="📈"/>
+      </div>
+
+      {/* Pipeline + Urgent */}
+      <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:16, marginBottom:16 }}>
+        <div style={{ background:"#fff", borderRadius:16, padding:20, boxShadow:"0 2px 8px rgba(0,0,0,0.07)" }}>
+          <div style={{ fontWeight:800, fontSize:15, color:"#111827", marginBottom:16 }}>📊 Pipeline</div>
+          {Object.entries(STATUS_CONFIG).map(([k,{label,color}])=>{
+            const pct = leads.length ? Math.round(counts[k]/leads.length*100) : 0;
+            return (
+              <div key={k} style={{ marginBottom:14 }}>
+                <div style={{ display:"flex", justifyContent:"space-between", fontSize:13,
+                  fontWeight:600, color:"#374151", marginBottom:5 }}>
+                  <span>{label}</span><span style={{ color }}>{counts[k]}</span>
+                </div>
+                <div style={{ height:8, background:"#F3F4F6", borderRadius:99 }}>
+                  <div style={{ height:8, width:`${pct}%`, background:color, borderRadius:99, transition:"width 0.6s" }}/>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div style={{ background:"#fff", borderRadius:16, padding:20, boxShadow:"0 2px 8px rgba(0,0,0,0.07)" }}>
+          <div style={{ fontWeight:800, fontSize:15, color:"#111827", marginBottom:14 }}>⚡ Urgent Follow-ups</div>
+          {urgent.length===0
+            ? <div style={{ fontSize:13, color:"#9CA3AF", textAlign:"center", paddingTop:20 }}>✅ All clear! No urgent follow-ups.</div>
+            : urgent.map(l=>(
+              <div key={l.id} style={{ display:"flex", alignItems:"center", gap:10, marginBottom:12 }}>
+                <div style={{ width:34, height:34, borderRadius:"50%", background:"linear-gradient(135deg,#6366F1,#8B5CF6)",
+                  color:"#fff", display:"flex", alignItems:"center", justifyContent:"center",
+                  fontWeight:800, fontSize:13, flexShrink:0 }}>
+                  {l.name.split(" ").map(w=>w[0]).join("").slice(0,2)}
+                </div>
+                <div style={{ flex:1 }}>
+                  <div style={{ fontSize:13, fontWeight:700, color:"#111827" }}>{l.name}</div>
+                  <div style={{ fontSize:11, color:"#F59E0B" }}>📅 {l.followUp}</div>
+                </div>
+                <StatusBadge status={l.status}/>
+              </div>
+            ))
+          }
+        </div>
+      </div>
+
+      {/* Recent leads */}
+      <div style={{ background:"#fff", borderRadius:16, padding:20, boxShadow:"0 2px 8px rgba(0,0,0,0.07)" }}>
+        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:14 }}>
+          <div style={{ fontWeight:800, fontSize:15, color:"#111827" }}>Recent Leads</div>
+          <button onClick={onGoLeads}
+            style={{ fontSize:12, color:"#6366F1", fontWeight:700, background:"none", border:"none", cursor:"pointer" }}>
+            View All →
+          </button>
+        </div>
+        {[...leads].sort((a,b)=>b.id-a.id).slice(0,4).map((l,i)=>(
+          <div key={l.id} style={{ display:"flex", alignItems:"center", gap:12, padding:"11px 0",
+            borderTop: i===0?"none":"1px solid #F3F4F6" }}>
+            <div style={{ width:38, height:38, borderRadius:"50%", background:"linear-gradient(135deg,#6366F1,#8B5CF6)",
+              color:"#fff", display:"flex", alignItems:"center", justifyContent:"center",
+              fontWeight:800, fontSize:14, flexShrink:0 }}>
+              {l.name.split(" ").map(w=>w[0]).join("").slice(0,2)}
+            </div>
+            <div style={{ flex:1 }}>
+              <div style={{ fontSize:14, fontWeight:700, color:"#111827" }}>{l.name}</div>
+              <div style={{ fontSize:12, color:"#6B7280" }}>{l.email} · {l.source}</div>
+            </div>
+            <StatusBadge status={l.status}/>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ── ALL LEADS ──
+function AllLeads({ leads, onEdit, onDelete, onStatusChange }) {
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("all");
+
+  const filtered = leads.filter(l=>{
+    const q = search.toLowerCase();
+    return (l.name.toLowerCase().includes(q)||l.email.toLowerCase().includes(q)||l.source.toLowerCase().includes(q))
+      && (filter==="all"||l.status===filter);
+  });
+
+  return (
+    <div>
+      {/* Search */}
+      <div style={{ position:"relative", marginBottom:12 }}>
+        <span style={{ position:"absolute", left:13, top:"50%", transform:"translateY(-50%)", color:"#9CA3AF" }}>🔍</span>
+        <input value={search} onChange={e=>setSearch(e.target.value)}
+          placeholder="Search by name, email or source…"
+          style={{ width:"100%", padding:"10px 12px 10px 38px", borderRadius:12,
+            border:"1.5px solid #E5E7EB", fontSize:14, outline:"none", boxSizing:"border-box" }}/>
+      </div>
+
+      {/* Filter tabs */}
+      <div style={{ display:"flex", gap:6, marginBottom:14, flexWrap:"wrap" }}>
+        {["all","new","contacted","converted"].map(s=>(
+          <button key={s} onClick={()=>setFilter(s)}
+            style={{ padding:"6px 16px", borderRadius:999, fontSize:12, fontWeight:700, cursor:"pointer",
+              border:`1.5px solid ${filter===s?"#6366F1":"#E5E7EB"}`,
+              background:filter===s?"#6366F1":"#fff",
+              color:filter===s?"#fff":"#6B7280" }}>
+            {s==="all"?`All (${leads.length})`:STATUS_CONFIG[s].label+` (${leads.filter(l=>l.status===s).length})`}
+          </button>
+        ))}
+      </div>
+
+      <div style={{ fontSize:12, color:"#9CA3AF", marginBottom:10 }}>{filtered.length} result{filtered.length!==1?"s":""}</div>
+
+      {filtered.length===0
+        ? (
+          <div style={{ textAlign:"center", padding:"50px 20px", color:"#9CA3AF" }}>
+            <div style={{ fontSize:44, marginBottom:10 }}>📭</div>
+            <div style={{ fontWeight:700, fontSize:15 }}>No leads found</div>
+            <div style={{ fontSize:13, marginTop:4 }}>Try different search or filter</div>
+          </div>
+        )
+        : filtered.map(l=>(
+          <LeadCard key={l.id} lead={l} onEdit={onEdit} onDelete={onDelete} onStatusChange={onStatusChange}/>
+        ))
+      }
+    </div>
+  );
+}
+
+// ── KANBAN ──
+function Kanban({ leads, onEdit, onDelete, onStatusChange }) {
+  return (
+    <div style={{ display:"flex", gap:14, overflowX:"auto", paddingBottom:12 }}>
+      {Object.entries(STATUS_CONFIG).map(([key,{label,color,bg}])=>{
+        const col = leads.filter(l=>l.status===key);
+        return (
+          <div key={key} style={{ minWidth:250, flex:"0 0 250px" }}>
+            <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:12 }}>
+              <div style={{ display:"flex", alignItems:"center", gap:8 }}>
+                <span style={{ width:10, height:10, borderRadius:"50%", background:color, display:"inline-block" }}/>
+                <span style={{ fontWeight:800, fontSize:14, color:"#111827" }}>{label}</span>
+              </div>
+              <span style={{ fontSize:12, fontWeight:700, color, background:bg,
+                padding:"2px 10px", borderRadius:99 }}>{col.length}</span>
+            </div>
+
+            {col.length===0 && (
+              <div style={{ border:"2px dashed #E5E7EB", borderRadius:12, padding:"28px 16px",
+                textAlign:"center", color:"#9CA3AF", fontSize:12 }}>No leads here</div>
+            )}
+
+            {col.map(l=>(
+              <div key={l.id} style={{ background:"#fff", borderRadius:14, padding:14,
+                marginBottom:10, boxShadow:"0 2px 8px rgba(0,0,0,0.07)", border:"1px solid #E5E7EB" }}>
+                <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:10 }}>
+                  <div style={{ width:34, height:34, borderRadius:"50%",
+                    background:"linear-gradient(135deg,#6366F1,#8B5CF6)",
+                    color:"#fff", display:"flex", alignItems:"center", justifyContent:"center",
+                    fontWeight:800, fontSize:13, flexShrink:0 }}>
+                    {l.name.split(" ").map(w=>w[0]).join("").slice(0,2)}
+                  </div>
+                  <div style={{ flex:1, minWidth:0 }}>
+                    <div style={{ fontSize:13, fontWeight:700, color:"#111827",
+                      overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{l.name}</div>
+                    <div style={{ fontSize:11, color:"#9CA3AF",
+                      overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{l.email}</div>
+                  </div>
+                </div>
+                <div style={{ fontSize:11, color:"#9CA3AF", marginBottom:6 }}>📌 {l.source}</div>
+                {l.followUp && <div style={{ fontSize:11, color:"#F59E0B", marginBottom:8, fontWeight:600 }}>📅 {l.followUp}</div>}
+                {l.notes && (
+                  <div style={{ fontSize:11, color:"#6B7280", lineHeight:1.5, marginBottom:10,
+                    display:"-webkit-box", WebkitLineClamp:"2", WebkitBoxOrient:"vertical", overflow:"hidden" }}>
+                    {l.notes}
+                  </div>
+                )}
+                <div style={{ display:"flex", gap:4, borderTop:"1px solid #F3F4F6", paddingTop:8 }}>
+                  {Object.entries(STATUS_CONFIG).filter(([s])=>s!==key).map(([s,{label:sl,color:sc}])=>(
+                    <button key={s} onClick={()=>onStatusChange(l.id,s)}
+                      style={{ flex:1, padding:"4px 4px", borderRadius:6, border:`1px solid #E5E7EB`,
+                        background:"#F9FAFB", color:sc, fontSize:10, fontWeight:700, cursor:"pointer" }}>
+                      →{sl}
+                    </button>
+                  ))}
+                  <button onClick={()=>onEdit(l)}
+                    style={{ padding:"4px 8px", borderRadius:6, border:"1px solid #E5E7EB",
+                      background:"#EEF2FF", color:"#6366F1", fontSize:11, cursor:"pointer" }}>✏️</button>
+                  <button onClick={()=>onDelete(l.id)}
+                    style={{ padding:"4px 8px", borderRadius:6, border:"1px solid #E5E7EB",
+                      background:"#FEF2F2", color:"#EF4444", fontSize:11, cursor:"pointer" }}>🗑️</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ── ROOT ──
+function App() {
+  const [leads,  setLeads]  = useState(INITIAL_LEADS);
+  const [tab,    setTab]    = useState("dashboard");
+  const [modal,  setModal]  = useState(null);
+  const [toast,  setToast]  = useState(null);
+
+  const fire = (msg,type="ok") => { setToast({msg,type}); setTimeout(()=>setToast(null),2500); };
+
+  const handleSave = lead => {
+    if (leads.find(l=>l.id===lead.id)) { setLeads(ls=>ls.map(l=>l.id===lead.id?lead:l)); fire("Lead updated ✅"); }
+    else                               { setLeads(ls=>[lead,...ls]); fire("Lead added ✅"); }
+  };
+  const handleDelete = id => {
+    if (window.confirm("Delete this lead?")) { setLeads(ls=>ls.filter(l=>l.id!==id)); fire("Deleted","err"); }
+  };
+  const handleStatus = (id,status) => {
+    setLeads(ls=>ls.map(l=>l.id===id?{...l,status}:l));
+    fire(`Moved to ${STATUS_CONFIG[status].label}`);
+  };
+
+  const TABS = [
+    { id:"dashboard", label:"🏠 Dashboard" },
+    { id:"leads",     label:"👥 All Leads" },
+    { id:"kanban",    label:"📋 Kanban"    },
+  ];
+
+  return (
+    <div style={{ minHeight:"100vh", background:"#F3F4F6" }}>
+
+      {/* ── HEADER ── */}
+      <div style={{ background:"linear-gradient(135deg,#6366F1 0%,#8B5CF6 100%)",
+        color:"#fff", padding:"0 20px", boxShadow:"0 4px 20px rgba(99,102,241,0.4)" }}>
+        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", padding:"16px 0" }}>
+          <div style={{ display:"flex", alignItems:"center", gap:12 }}>
+            <div style={{ width:40, height:40, borderRadius:12, background:"rgba(255,255,255,0.2)",
+              display:"flex", alignItems:"center", justifyContent:"center", fontSize:20 }}>🎯</div>
+            <div>
+              <div style={{ fontWeight:900, fontSize:20, letterSpacing:-0.5 }}>Mini CRM</div>
+              <div style={{ fontSize:11, opacity:0.75 }}>Client Lead Management</div>
+            </div>
+          </div>
+          <button onClick={()=>setModal({})}
+            style={{ background:"#fff", color:"#6366F1", border:"none", borderRadius:12,
+              padding:"9px 18px", fontWeight:800, fontSize:13, cursor:"pointer",
+              boxShadow:"0 2px 8px rgba(0,0,0,0.15)" }}>
+            + New Lead
+          </button>
+        </div>
+
+        {/* Tab Nav */}
+        <div style={{ display:"flex", gap:4 }}>
+          {TABS.map(t=>(
+            <button key={t.id} onClick={()=>setTab(t.id)}
+              style={{ padding:"10px 18px", borderRadius:"12px 12px 0 0", border:"none",
+                background: tab===t.id ? "#fff" : "transparent",
+                color: tab===t.id ? "#6366F1" : "rgba(255,255,255,0.8)",
+                fontWeight:700, fontSize:13, cursor:"pointer", transition:"all 0.2s" }}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* ── CONTENT ── */}
+      <div style={{ maxWidth:900, margin:"0 auto", padding:20 }}>
+        {tab==="dashboard" && <Dashboard leads={leads} onGoLeads={()=>setTab("leads")}/>}
+        {tab==="leads"     && <AllLeads  leads={leads} onEdit={setModal} onDelete={handleDelete} onStatusChange={handleStatus}/>}
+        {tab==="kanban"    && <Kanban    leads={leads} onEdit={setModal} onDelete={handleDelete} onStatusChange={handleStatus}/>}
+      </div>
+
+      {/* ── MODAL ── */}
+      {modal!==null && (
+        <Modal
+          lead={Object.keys(modal).length ? modal : null}
+          onClose={()=>setModal(null)}
+          onSave={handleSave}
+        />
+      )}
+
+      {/* ── TOAST ── */}
+      {toast && (
+        <div style={{ position:"fixed", bottom:24, right:24, padding:"12px 22px", borderRadius:14,
+          background: toast.type==="err" ? "#FEF2F2" : "#F0FDF4",
+          border: `1px solid ${toast.type==="err" ? "#FCA5A5" : "#86EFAC"}`,
+          color: toast.type==="err" ? "#EF4444" : "#16A34A",
+          fontSize:14, fontWeight:700, boxShadow:"0 8px 30px rgba(0,0,0,0.12)", zIndex:300 }}>
+          {toast.msg}
+        </div>
+      )}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
